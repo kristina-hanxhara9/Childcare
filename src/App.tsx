@@ -19,7 +19,6 @@ import {
   Mail,
   Instagram,
   Facebook,
-  MessageCircle,
   Sun,
   Cloud,
   Star,
@@ -117,13 +116,49 @@ const WhatsAppButton = () => (
     href="https://wa.me/1234567890" // Replace with actual number
     target="_blank"
     rel="noopener noreferrer"
-    className="fixed bottom-6 right-6 z-50 bg-green-500 text-white p-4 rounded-full shadow-2xl flex items-center justify-center hover:bg-green-600 transition-colors"
-    whileHover={{ scale: 1.1, rotate: 10 }}
-    whileTap={{ scale: 0.9 }}
-    initial={{ scale: 0 }}
-    animate={{ scale: 1 }}
+    aria-label="Chat with us on WhatsApp"
+    className="group fixed bottom-4 right-4 md:bottom-6 md:right-6 z-50 flex items-end gap-2"
+    initial={{ scale: 0, y: 40 }}
+    animate={{ scale: 1, y: 0 }}
+    transition={{ type: "spring", stiffness: 260, damping: 14, delay: 1 }}
   >
-    <MessageCircle size={32} fill="white" />
+    <span className="hidden sm:block mb-14 bg-white text-green-600 font-display font-bold text-sm px-3 py-2 rounded-2xl rounded-br-none shadow-lg border-2 border-green-200 group-hover:scale-110 transition-transform">
+      Chat with us!
+    </span>
+    <motion.div
+      animate={{ rotate: [0, -6, 6, -6, 6, 0] }}
+      transition={{ duration: 0.8, repeat: Infinity, repeatDelay: 3 }}
+      whileHover={{ scale: 1.12, rotate: 0 }}
+      whileTap={{ scale: 0.9 }}
+      className="drop-shadow-xl"
+    >
+      <svg viewBox="0 0 120 120" className="w-20 h-20 md:w-24 md:h-24" aria-hidden="true">
+        {/* pull string */}
+        <path d="M18 92 C 4 96, 4 110, 16 112" stroke="#f97316" strokeWidth="3" fill="none" strokeLinecap="round" />
+        {/* wheels */}
+        <circle cx="34" cy="104" r="10" fill="#f97316" /><circle cx="34" cy="104" r="4" fill="#fff" />
+        <circle cx="88" cy="104" r="10" fill="#f97316" /><circle cx="88" cy="104" r="4" fill="#fff" />
+        {/* phone body */}
+        <path d="M20 96 L30 50 Q32 44 38 44 L84 44 Q90 44 92 50 L102 96 Z" fill="#22c55e" />
+        <path d="M30 50 Q32 44 38 44 L84 44 Q90 44 92 50 L94 58 L28 58 Z" fill="#4ade80" />
+        {/* dial */}
+        <circle cx="61" cy="76" r="17" fill="#fff" />
+        <circle cx="61" cy="76" r="5" fill="#facc15" />
+        {[0,1,2,3,4,5,6,7].map(i => {
+          const a = (i / 8) * Math.PI * 2 - Math.PI / 2;
+          return <circle key={i} cx={61 + Math.cos(a) * 11} cy={76 + Math.sin(a) * 11} r="2.6" fill={["#ef4444","#3b82f6","#facc15","#a855f7"][i % 4]} />;
+        })}
+        {/* eyes and smile */}
+        <circle cx="46" cy="52" r="2.5" fill="#14532d" /><circle cx="76" cy="52" r="2.5" fill="#14532d" />
+        {/* handset */}
+        <path d="M22 34 Q20 22 32 22 L90 22 Q102 22 100 34 L96 40 Q94 43 90 41 L82 36 L40 36 L32 41 Q28 43 26 40 Z" fill="#ef4444" />
+        <path d="M40 30 L82 30" stroke="#fca5a5" strokeWidth="3" strokeLinecap="round" />
+        {/* WhatsApp bubble */}
+        <circle cx="100" cy="18" r="14" fill="#fff" />
+        <path d="M100 8 a10 10 0 0 0 -8.6 15 l-1.6 5 l5.2 -1.5 A10 10 0 1 0 100 8 z" fill="#25D366" />
+        <path d="M96.5 14 q0 5 5 7 l1.6 -1.6 l2.4 1.1 q-0.6 2.4 -2.8 2.4 q-8 -1.4 -9 -9 q0 -2.2 2.4 -2.8 l1.1 2.4 z" fill="#fff" />
+      </svg>
+    </motion.div>
   </motion.a>
 );
 
