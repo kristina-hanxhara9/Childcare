@@ -304,7 +304,7 @@ const Hero = () => {
             <div className="absolute inset-0 bg-yellow-200 rounded-full blur-3xl opacity-30 transform translate-y-10"></div>
             <div className="relative w-full max-w-2xl">
               <img 
-                src="/images/childcare-kids.png" 
+                src={`${import.meta.env.BASE_URL}images/childcare-kids.png`} 
                 alt="Happy children playing" 
                 className="relative rounded-[3rem] shadow-2xl border-8 border-white transform rotate-2 hover:rotate-0 transition-transform duration-500 w-full h-auto object-cover aspect-[4/3]"
               />
