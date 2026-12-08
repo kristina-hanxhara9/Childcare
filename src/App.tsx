@@ -3,8 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
+import React, { useState, useEffect, useRef } from 'react';
+import { motion, AnimatePresence, MotionConfig, useScroll, useSpring, useTransform } from 'motion/react';
 import { 
   Heart, 
   Puzzle, 
@@ -25,7 +25,74 @@ import {
   Pencil
 } from 'lucide-react';
 
+// --- Image helpers ---
+// Ask the photo hosts for a right-sized, compressed copy instead of the full original.
+const pexels = (id: number, w: number) =>
+  `https://images.pexels.com/photos/${id}/pexels-photo-${id}.jpeg?auto=compress&cs=tinysrgb&w=${w}`;
+const pexelsSet = (id: number, widths: number[]) => widths.map(w => `${pexels(id, w)} ${w}w`).join(', ');
+const unsplash = (id: string, size: number) =>
+  `https://images.unsplash.com/${id}?auto=format&fit=crop&w=${size}&h=${size}&q=70`;
+
 // --- Components ---
+
+const ScrollProgress = () => {
+  const { scrollYProgress } = useScroll();
+  const scaleX = useSpring(scrollYProgress, { stiffness: 120, damping: 25, restDelta: 0.001 });
+  return (
+    <motion.div
+      aria-hidden="true"
+      className="fixed top-0 left-0 right-0 h-1.5 z-[60] origin-left bg-gradient-to-r from-orange-400 via-yellow-400 to-green-400"
+      style={{ scaleX }}
+    />
+  );
+};
+
+const Lightbox = ({ items, index, onClose, onMove }: { items: { id: number, title: string }[], index: number | null, onClose: () => void, onMove: (d: number) => void }) => {
+  useEffect(() => {
+    if (index === null) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+      if (e.key === 'ArrowRight') onMove(1);
+      if (e.key === 'ArrowLeft') onMove(-1);
+    };
+    window.addEventListener('keydown', onKey);
+    document.body.style.overflow = 'hidden';
+    return () => { window.removeEventListener('keydown', onKey); document.body.style.overflow = ''; };
+  }, [index, onClose, onMove]);
+
+  return (
+    <AnimatePresence>
+      {index !== null && (
+        <motion.div
+          className="fixed inset-0 z-[70] bg-sky-950/90 flex items-center justify-center p-4"
+          initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+          onClick={onClose}
+          role="dialog" aria-modal="true" aria-label={items[index].title}
+        >
+          <motion.figure
+            key={index}
+            initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}
+            transition={{ type: 'spring', stiffness: 260, damping: 24 }}
+            className="relative max-w-5xl w-full"
+            onClick={e => e.stopPropagation()}
+          >
+            <img
+              src={pexels(items[index].id, 1280)}
+              srcSet={pexelsSet(items[index].id, [800, 1280, 1920])}
+              sizes="(max-width: 1024px) 100vw, 1024px"
+              alt={items[index].title}
+              className="w-full aspect-[3/2] max-h-[78vh] object-contain rounded-2xl bg-sky-900"
+            />
+            <figcaption className="text-center text-white font-display font-bold text-xl mt-3">{items[index].title}</figcaption>
+            <button onClick={onClose} aria-label="Close" className="absolute -top-3 -right-3 md:-top-5 md:-right-5 w-11 h-11 rounded-full bg-white text-sky-900 shadow-lg flex items-center justify-center"><X size={22} /></button>
+            <button onClick={() => onMove(-1)} aria-label="Previous photo" className="absolute left-2 top-1/2 -translate-y-1/2 w-11 h-11 rounded-full bg-white/90 text-sky-900 shadow-lg flex items-center justify-center"><ChevronLeft size={24} /></button>
+            <button onClick={() => onMove(1)} aria-label="Next photo" className="absolute right-2 top-1/2 -translate-y-1/2 w-11 h-11 rounded-full bg-white/90 text-sky-900 shadow-lg flex items-center justify-center"><ChevronRight size={24} /></button>
+          </motion.figure>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+};
 
 const WaveDivider = ({ color = "#FFF", position = "bottom", flip = false }: { color?: string, position?: "top" | "bottom", flip?: boolean }) => {
   return (
@@ -132,7 +199,7 @@ const WhatsAppButton = () => (
       whileTap={{ scale: 0.9 }}
       className="drop-shadow-xl"
     >
-      <svg viewBox="0 0 120 120" className="w-20 h-20 md:w-24 md:h-24" aria-hidden="true">
+      <svg viewBox="0 0 120 120" className="w-16 h-16 sm:w-20 sm:h-20 md:w-24 md:h-24" aria-hidden="true">
         {/* pull string */}
         <path d="M18 92 C 4 96, 4 110, 16 112" stroke="#f97316" strokeWidth="3" fill="none" strokeLinecap="round" />
         {/* wheels */}
@@ -164,12 +231,19 @@ const WhatsAppButton = () => (
 
 const Navbar = () => {
   const [isOpen, setIsOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 30);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
 
   return (
     <div className="sticky top-0 z-50">
-      <nav className="bg-white/95 backdrop-blur-md relative z-20 pt-2">
+      <nav className={`bg-white/95 backdrop-blur-md relative z-20 transition-all duration-300 ${scrolled ? "pt-0 shadow-md" : "pt-2"}`}>
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex justify-between h-20 items-center">
+          <div className={`flex justify-between items-center transition-all duration-300 ${scrolled ? "h-16" : "h-20"}`}>
             {/* Logo */}
             <div className="flex items-center gap-2">
               <div className="bg-orange-100 p-2 rounded-full">
@@ -193,18 +267,19 @@ const Navbar = () => {
                   {item}
                 </a>
               ))}
-              <motion.button 
+              <motion.a 
+                href="#contact"
                 whileHover={{ scale: 1.05 }}
                 whileTap={{ scale: 0.95 }}
                 className="bg-orange-500 text-white px-6 py-2.5 rounded-full font-bold shadow-lg hover:bg-orange-600 transition-colors"
               >
                 Book a Tour
-              </motion.button>
+              </motion.a>
             </div>
 
             {/* Mobile Menu Button */}
             <div className="md:hidden">
-              <button onClick={() => setIsOpen(!isOpen)} className="text-gray-600">
+              <button onClick={() => setIsOpen(!isOpen)} className="text-gray-600 w-11 h-11 flex items-center justify-center -mr-2" aria-label={isOpen ? "Close menu" : "Open menu"} aria-expanded={isOpen}>
                 {isOpen ? <X size={28} /> : <Menu size={28} />}
               </button>
             </div>
@@ -231,9 +306,9 @@ const Navbar = () => {
                     {item}
                   </a>
                 ))}
-                <button className="w-full mt-4 bg-orange-500 text-white px-6 py-3 rounded-xl font-bold shadow-md">
+                <a href="#contact" onClick={() => setIsOpen(false)} className="block text-center w-full mt-4 bg-orange-500 text-white px-6 py-3 rounded-xl font-bold shadow-md">
                   Book a Tour
-                </button>
+                </a>
               </div>
             </motion.div>
           )}
@@ -269,8 +344,14 @@ const CloudAnimation = () => (
 );
 
 const Hero = () => {
+  const ref = useRef<HTMLElement>(null);
+  const { scrollYProgress } = useScroll({ target: ref, offset: ["start start", "end start"] });
+  const imgY = useTransform(scrollYProgress, [0, 1], [0, 90]);
+  const textY = useTransform(scrollYProgress, [0, 1], [0, 40]);
+  const sunY = useTransform(scrollYProgress, [0, 1], [0, 160]);
+  const fade = useTransform(scrollYProgress, [0, 0.8], [1, 0.3]);
   return (
-    <section id="home" className="relative pt-10 pb-32 overflow-hidden bg-gradient-to-b from-sky-50 to-white">
+    <section ref={ref} id="home" className="relative pt-6 md:pt-10 pb-24 md:pb-32 overflow-hidden bg-gradient-to-b from-sky-50 to-white">
       {/* Interactive Balloons */}
       <div className="absolute inset-0 pointer-events-none overflow-hidden h-full w-full z-20">
          <div className="pointer-events-auto">
@@ -283,12 +364,14 @@ const Hero = () => {
       </div>
 
       {/* Sun Animation */}
-      <motion.div 
-        animate={{ rotate: 360 }}
-        transition={{ duration: 60, repeat: Infinity, ease: "linear" }}
-        className="absolute top-10 left-10 md:left-20 text-yellow-400 z-0 opacity-80"
-      >
-        <Sun size={80} fill="#FACC15" strokeWidth={1.5} />
+      <motion.div style={{ y: sunY }} className="absolute top-4 left-2 md:top-10 md:left-20 z-0">
+        <motion.div 
+          animate={{ rotate: 360 }}
+          transition={{ duration: 60, repeat: Infinity, ease: "linear" }}
+          className="text-yellow-400 opacity-80"
+        >
+          <Sun className="w-14 h-14 md:w-20 md:h-20" fill="#FACC15" strokeWidth={1.5} />
+        </motion.div>
       </motion.div>
 
       {/* Clouds */}
@@ -298,48 +381,55 @@ const Hero = () => {
         <div className="grid lg:grid-cols-12 gap-8 items-center">
           {/* Text Content - Left Side (5 columns) */}
           <motion.div 
-            initial={{ opacity: 0, x: -50 }}
-            whileInView={{ opacity: 1, x: 0 }}
-            viewport={{ once: true }}
-            transition={{ duration: 0.8 }}
+            initial={{ opacity: 0, x: -30 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ duration: 0.6 }}
+            style={{ y: textY, opacity: fade }}
             className="lg:col-span-5 text-center lg:text-left"
           >
-            <h1 className="text-5xl md:text-6xl font-display font-bold text-sky-900 leading-tight mb-6">
+            <h1 className="text-4xl sm:text-5xl md:text-6xl font-display font-bold text-sky-900 leading-tight mb-6">
               Safe, Happy, and <span className="text-orange-500 inline-block">Growing</span> Every Day!
             </h1>
-            <p className="text-xl text-gray-600 mb-8 leading-relaxed">
+            <p className="text-lg md:text-xl text-gray-600 mb-8 leading-relaxed">
               A nurturing environment where your little ones can explore, learn, and make lifelong friends under expert childcare.
             </p>
             <div className="flex flex-wrap gap-4 justify-center lg:justify-start">
-              <motion.button 
+              <motion.a 
+                href="#contact"
                 whileHover={{ scale: 1.05 }}
                 whileTap={{ scale: 0.95 }}
-                className="bg-orange-500 text-white px-8 py-4 rounded-full font-bold text-lg shadow-xl hover:bg-orange-600 transition-colors"
+                className="bg-orange-500 text-white px-7 py-3.5 md:px-8 md:py-4 rounded-full font-bold text-base md:text-lg shadow-xl hover:bg-orange-600 transition-colors"
               >
                 Book a Tour
-              </motion.button>
-              <motion.button 
+              </motion.a>
+              <motion.a 
+                href="#contact"
                 whileHover={{ scale: 1.05 }}
                 whileTap={{ scale: 0.95 }}
-                className="bg-green-500 text-white px-8 py-4 rounded-full font-bold text-lg shadow-xl hover:bg-green-600 transition-colors"
+                className="bg-green-500 text-white px-7 py-3.5 md:px-8 md:py-4 rounded-full font-bold text-base md:text-lg shadow-xl hover:bg-green-600 transition-colors"
               >
                 Enrol Now
-              </motion.button>
+              </motion.a>
             </div>
           </motion.div>
 
           {/* Image Content - Right Side (7 columns) - Slightly Smaller */}
           <motion.div 
-            initial={{ opacity: 0, scale: 0.8 }}
-            whileInView={{ opacity: 1, scale: 1 }}
-            viewport={{ once: true }}
-            transition={{ duration: 0.8 }}
+            initial={{ opacity: 0, scale: 0.95 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={{ duration: 0.6 }}
+            style={{ y: imgY }}
             className="relative lg:col-span-7 flex justify-center lg:justify-end"
           >
             <div className="absolute inset-0 bg-yellow-200 rounded-full blur-3xl opacity-30 transform translate-y-10"></div>
             <div className="relative w-full max-w-2xl">
               <img 
-                src={`${import.meta.env.BASE_URL}images/childcare-kids.png`} 
+                src={`${import.meta.env.BASE_URL}images/childcare-kids-1024.webp`}
+                srcSet={`${import.meta.env.BASE_URL}images/childcare-kids-640.webp 640w, ${import.meta.env.BASE_URL}images/childcare-kids-1024.webp 1024w, ${import.meta.env.BASE_URL}images/childcare-kids-1400.webp 1400w`}
+                sizes="(max-width: 1024px) 92vw, 672px"
+                width={1024} height={683}
+                fetchPriority="high"
+                decoding="async"
                 alt="Happy children playing" 
                 className="relative rounded-[3rem] shadow-2xl border-8 border-white transform rotate-2 hover:rotate-0 transition-transform duration-500 w-full h-auto object-cover aspect-[4/3]"
               />
@@ -356,7 +446,7 @@ const Hero = () => {
               <motion.div 
                  animate={{ y: [0, 15, 0] }}
                  transition={{ repeat: Infinity, duration: 4, ease: "easeInOut", delay: 1 }}
-                 className="absolute bottom-20 -right-4 md:-right-10 text-6xl drop-shadow-lg z-20"
+                 className="absolute bottom-20 -right-2 md:-right-10 text-5xl md:text-6xl drop-shadow-lg z-20"
               >
                  🎨
               </motion.div>
@@ -365,7 +455,7 @@ const Hero = () => {
               <motion.div 
                 animate={{ y: [0, 10, 0] }}
                 transition={{ repeat: Infinity, duration: 3 }}
-                className="absolute -bottom-6 -left-6 bg-white p-3 md:p-4 rounded-2xl shadow-xl border-b-4 border-sky-100 flex items-center gap-3 max-w-[200px] z-20"
+                className="absolute -bottom-6 left-0 md:-left-6 bg-white p-3 md:p-4 rounded-2xl shadow-xl border-b-4 border-sky-100 flex items-center gap-3 max-w-[200px] z-20"
               >
                 <div className="bg-yellow-100 p-2 rounded-full text-yellow-500">
                   <Star size={24} fill="currentColor" />
@@ -402,7 +492,16 @@ const FeatureCard = ({ icon: Icon, title, color, delay }: { icon: any, title: st
   </motion.div>
 );
 
+const galleryItems = [
+  { id: 5435599, title: "Sunny Classrooms" },
+  { id: 1001914, title: "Creative Play Area" },
+  { id: 3662667, title: "Outdoor Playground" }
+];
+
 const WelcomeSection = () => {
+  const [open, setOpen] = useState<number | null>(null);
+  const close = React.useCallback(() => setOpen(null), []);
+  const move = React.useCallback((d: number) => setOpen(i => i === null ? i : (i + d + galleryItems.length) % galleryItems.length), []);
   return (
     <section id="about-us" className="py-24 bg-white relative overflow-hidden">
       <CloudAnimation />
@@ -443,10 +542,10 @@ const WelcomeSection = () => {
               {/* Staff Bubbles */}
               <div className="flex -space-x-6">
                 {[
-                  "https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=200&h=200&q=80",
-                  "https://images.unsplash.com/photo-1438761681033-6461ffad8d80?auto=format&fit=crop&w=200&h=200&q=80",
-                  "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=200&h=200&q=80"
-                ].map((src, i) => (
+                  "photo-1544005313-94ddf0286df2",
+                  "photo-1438761681033-6461ffad8d80",
+                  "photo-1573496359142-b8d87734a5a2"
+                ].map((id, i) => (
                   <motion.div 
                     key={i}
                     initial={{ opacity: 0, scale: 0 }}
@@ -456,7 +555,9 @@ const WelcomeSection = () => {
                     className="relative z-10"
                   >
                     <img 
-                      src={src} 
+                      src={unsplash(id, 256)} 
+                      width={128} height={128}
+                      loading="lazy" decoding="async"
                       alt="Staff member" 
                       className="w-24 h-24 md:w-32 md:h-32 rounded-full border-4 border-white shadow-xl object-cover"
                     />
@@ -472,60 +573,66 @@ const WelcomeSection = () => {
         </div>
 
         {/* Environment Gallery */}
-        <div className="mt-20">
+        <div id="gallery" className="mt-16 md:mt-20 scroll-mt-24">
           <div className="text-center mb-10">
             <h3 className="text-3xl font-display font-bold text-sky-900">Explore Our Environment</h3>
             <p className="text-gray-600 mt-2">Designed for safety, creativity, and fun!</p>
           </div>
           <div className="grid md:grid-cols-3 gap-6">
-            {[
-              { src: "https://images.pexels.com/photos/5435599/pexels-photo-5435599.jpeg", title: "Sunny Classrooms" },
-              { src: "https://images.pexels.com/photos/1001914/pexels-photo-1001914.jpeg", title: "Creative Play Area" },
-              { src: "https://images.pexels.com/photos/3662667/pexels-photo-3662667.jpeg", title: "Outdoor Playground" }
-            ].map((item, index) => (
-              <motion.a
-                href={item.src}
-                target="_blank"
-                rel="noopener noreferrer"
-                key={index}
-                initial={{ opacity: 0, y: 30 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true }}
-                transition={{ delay: 0.2 * index }}
-                className="group relative overflow-hidden rounded-3xl shadow-lg border-4 border-white block cursor-pointer"
+            {galleryItems.map((item, index) => (
+              <motion.button
+                type="button"
+                onClick={() => setOpen(index)}
+                aria-label={`View ${item.title} photo`}
+                key={item.id}
+                initial={{ opacity: 0, y: 40, rotate: index % 2 ? 2 : -2 }}
+                whileInView={{ opacity: 1, y: 0, rotate: 0 }}
+                viewport={{ once: true, margin: "-60px" }}
+                transition={{ delay: 0.12 * index, type: "spring", stiffness: 120, damping: 16 }}
+                whileHover={{ y: -6 }}
+                className="group relative overflow-hidden rounded-3xl shadow-lg border-4 border-white block w-full text-left cursor-zoom-in"
               >
                 <div className="absolute inset-0 bg-black/10 group-hover:bg-transparent transition-colors z-10 pointer-events-none" />
                 <img 
-                  src={item.src} 
+                  src={pexels(item.id, 640)}
+                  srcSet={pexelsSet(item.id, [480, 640, 960])}
+                  sizes="(max-width: 768px) 92vw, 400px"
+                  width={640} height={427}
+                  loading="lazy" decoding="async"
                   alt={item.title} 
-                  className="w-full h-64 object-cover transform group-hover:scale-110 transition-transform duration-700"
+                  className="w-full h-56 md:h-64 object-cover bg-sky-100 transform group-hover:scale-110 transition-transform duration-700"
                 />
                 <div className="absolute bottom-0 left-0 right-0 p-6 bg-gradient-to-t from-black/80 via-black/40 to-transparent z-20 translate-y-2 group-hover:translate-y-0 transition-transform">
                   <h4 className="text-white font-bold text-xl">{item.title}</h4>
                 </div>
-              </motion.a>
+              </motion.button>
             ))}
           </div>
         </div>
       </div>
       <WaveDivider color="#F0F9FF" position="bottom" flip />
+      <Lightbox items={galleryItems} index={open} onClose={close} onMove={move} />
     </section>
   );
 };
 
 const ProgramCard = ({ title, age, color, bg, delay, features, image }: any) => (
   <motion.div
-    initial={{ opacity: 0, y: 30 }}
-    whileInView={{ opacity: 1, y: 0 }}
-    viewport={{ once: true }}
-    transition={{ delay, duration: 0.5 }}
+    initial={{ opacity: 0, y: 60, scale: 0.94 }}
+    whileInView={{ opacity: 1, y: 0, scale: 1 }}
+    viewport={{ once: true, margin: "-60px" }}
+    transition={{ delay, type: "spring", stiffness: 110, damping: 16 }}
     whileHover={{ y: -10 }}
     className="rounded-3xl text-center relative overflow-hidden group shadow-lg hover:shadow-2xl transition-all duration-300 bg-white"
   >
     {/* Image header */}
     <div className="relative aspect-[4/3] overflow-hidden">
       <img
-        src={image}
+        src={pexels(image, 600)}
+        srcSet={pexelsSet(image, [400, 600, 800])}
+        sizes="(max-width: 768px) 92vw, 380px"
+        width={600} height={450}
+        loading="lazy" decoding="async"
         alt={title}
         className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500"
       />
@@ -608,7 +715,7 @@ const ProgramsSection = () => {
           <ProgramCard
             title="Infants"
             age="0–2 Years"
-            image="https://images.pexels.com/photos/8909394/pexels-photo-8909394.jpeg?auto=compress&cs=tinysrgb&w=600"
+            image={8909394}
             color="#60A5FA"
             bg="#EFF6FF"
             delay={0.1}
@@ -617,7 +724,7 @@ const ProgramsSection = () => {
           <ProgramCard
             title="Toddlers"
             age="2–4 Years"
-            image="https://images.pexels.com/photos/1582736/pexels-photo-1582736.jpeg?auto=compress&cs=tinysrgb&w=600"
+            image={1582736}
             color="#F59E0B"
             bg="#FFFBEB"
             delay={0.2}
@@ -626,7 +733,7 @@ const ProgramsSection = () => {
           <ProgramCard
             title="Preschool"
             age="4–6 Years"
-            image="https://images.pexels.com/photos/8613089/pexels-photo-8613089.jpeg?auto=compress&cs=tinysrgb&w=600"
+            image={8613089}
             color="#10B981"
             bg="#ECFDF5"
             delay={0.3}
@@ -645,17 +752,17 @@ const TestimonialsSection = () => {
     {
       name: "Laura M.",
       text: "My child loves it here! The staff is so caring and the activities fantastic! I've seen so much growth in just a few months.",
-      image: "https://images.unsplash.com/photo-1580489944761-15a19d654956?auto=format&fit=crop&w=200&h=200&q=80"
+      image: unsplash("photo-1580489944761-15a19d654956", 160)
     },
     {
       name: "James P.",
       text: "The best decision we made for our daughter. The environment is safe, clean, and incredibly stimulating for young minds.",
-      image: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=200&h=200&q=80"
+      image: unsplash("photo-1500648767791-00dcc994a43e", 160)
     },
     {
       name: "Sarah K.",
       text: "Friendly staff and great communication. I love getting updates about my son's day. Highly recommended!",
-      image: "https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=200&h=200&q=80"
+      image: unsplash("photo-1494790108377-be9c29b29330", 160)
     }
   ];
 
@@ -663,7 +770,7 @@ const TestimonialsSection = () => {
   const prev = () => setCurrent((curr) => (curr - 1 + testimonials.length) % testimonials.length);
 
   return (
-    <section className="py-24 bg-white relative">
+    <section className="py-16 md:py-24 bg-white relative overflow-hidden">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Decorative Elements */}
         <div className="absolute top-10 left-10 text-yellow-400 opacity-40">
@@ -673,7 +780,7 @@ const TestimonialsSection = () => {
            <Pencil size={56} className="transform -rotate-45" />
         </div>
 
-        <div className="grid lg:grid-cols-2 gap-16 items-center">
+        <div className="grid lg:grid-cols-2 gap-12 lg:gap-16 items-center">
           
           {/* Testimonial Slider */}
           <div>
@@ -684,7 +791,7 @@ const TestimonialsSection = () => {
                <h2 className="text-3xl font-display font-bold text-orange-800">What Parents Say!</h2>
             </div>
 
-            <div className="bg-orange-50 rounded-3xl p-8 relative border-2 border-orange-100">
+            <div className="bg-orange-50 rounded-3xl p-6 md:p-8 relative border-2 border-orange-100">
               <motion.div
                 key={current}
                 initial={{ opacity: 0, x: 20 }}
@@ -695,6 +802,8 @@ const TestimonialsSection = () => {
               >
                 <img 
                   src={testimonials[current].image} 
+                  width={80} height={80}
+                  loading="lazy" decoding="async"
                   alt={testimonials[current].name} 
                   className="w-20 h-20 rounded-full object-cover border-4 border-white shadow-md"
                 />
@@ -705,10 +814,10 @@ const TestimonialsSection = () => {
               </motion.div>
 
               <div className="flex justify-center md:justify-end gap-2 mt-6">
-                <button onClick={prev} className="p-2 rounded-full bg-white text-orange-500 hover:bg-orange-500 hover:text-white transition-colors shadow-sm">
+                <button onClick={prev} aria-label="Previous review" className="w-11 h-11 flex items-center justify-center rounded-full bg-white text-orange-500 hover:bg-orange-500 hover:text-white transition-colors shadow-sm">
                   <ChevronLeft size={20} />
                 </button>
-                <button onClick={next} className="p-2 rounded-full bg-white text-orange-500 hover:bg-orange-500 hover:text-white transition-colors shadow-sm">
+                <button onClick={next} aria-label="Next review" className="w-11 h-11 flex items-center justify-center rounded-full bg-white text-orange-500 hover:bg-orange-500 hover:text-white transition-colors shadow-sm">
                   <ChevronRight size={20} />
                 </button>
               </div>
@@ -716,7 +825,7 @@ const TestimonialsSection = () => {
           </div>
 
           {/* Map Section */}
-          <div className="relative h-[300px] w-full">
+          <div className="relative h-[260px] md:h-[300px] w-full">
              <div className="absolute -inset-4 bg-yellow-100 rounded-[2rem] rotate-2"></div>
              <div className="relative bg-white p-2 rounded-[1.5rem] shadow-lg overflow-hidden h-full w-full">
                 <iframe 
@@ -726,6 +835,7 @@ const TestimonialsSection = () => {
                   style={{ border: 0 }} 
                   allowFullScreen 
                   loading="lazy"
+                  title="Map of our location"
                   className="rounded-2xl"
                 ></iframe>
              </div>
@@ -870,10 +980,10 @@ const Footer = () => {
           <div>
             <h4 className="font-bold text-xl mb-4 text-orange-600">Quick Links</h4>
             <ul className="space-y-2 text-sky-800 font-medium">
-              <li><a href="#home" className="hover:text-orange-500 transition-colors decoration-wavy hover:underline">Home</a></li>
-              <li><a href="#about-us" className="hover:text-orange-500 transition-colors decoration-wavy hover:underline">About Us</a></li>
-              <li><a href="#programs" className="hover:text-orange-500 transition-colors decoration-wavy hover:underline">Programs</a></li>
-              <li><a href="#contact" className="hover:text-orange-500 transition-colors decoration-wavy hover:underline">Contact</a></li>
+              <li><a href="#home" className="inline-block py-2 hover:text-orange-500 transition-colors decoration-wavy hover:underline">Home</a></li>
+              <li><a href="#about-us" className="inline-block py-2 hover:text-orange-500 transition-colors decoration-wavy hover:underline">About Us</a></li>
+              <li><a href="#programs" className="inline-block py-2 hover:text-orange-500 transition-colors decoration-wavy hover:underline">Programs</a></li>
+              <li><a href="#contact" className="inline-block py-2 hover:text-orange-500 transition-colors decoration-wavy hover:underline">Contact</a></li>
             </ul>
           </div>
 
@@ -910,7 +1020,9 @@ const Footer = () => {
 
 export default function App() {
   return (
-    <div className="min-h-screen font-sans selection:bg-orange-200 selection:text-orange-900">
+    <MotionConfig reducedMotion="user">
+    <div className="min-h-screen font-sans selection:bg-orange-200 selection:text-orange-900 overflow-x-clip">
+      <ScrollProgress />
       <Navbar />
       <main>
         <Hero />
@@ -922,5 +1034,6 @@ export default function App() {
       <Footer />
       <WhatsAppButton />
     </div>
+    </MotionConfig>
   );
 }
